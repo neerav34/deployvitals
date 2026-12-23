@@ -1,0 +1,12 @@
+{
+  "name": "deployvitals-monorepo",
+  "private": true,
+  "workspaces": ["packages/sdk", "apps/web"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "npm run build -w deployvitals && npm run build -w @deployvitals/web",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm test --workspaces",
+    "e2e": "npm run e2e -w @deployvitals/web"
+  }
+}
