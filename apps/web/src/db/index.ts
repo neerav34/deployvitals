@@ -6,7 +6,7 @@ export type Db = PostgresJsDatabase<typeof schema>;
 
 export function createDb(url: string, max = 5): { db: Db; close: () => Promise<void> } {
   // prepare: false keeps us compatible with transaction-mode poolers (Neon's pooled endpoint).
-  const client = postgres(url, { max, prepare: false });
+  const client = postgres(url, { max, prepare: false, onnotice: () => {} });
   return { db: drizzle(client, { schema }), close: () => client.end() };
 }
 
