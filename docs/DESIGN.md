@@ -1,6 +1,6 @@
 # deployvitals: design
 
-Status: **proposed, awaiting approval.** Nothing here is built yet.
+Status: **approved 2026-12-24.** M1 built; see [PROGRESS.md](../PROGRESS.md). Changes made while building are noted inline as *Changed in M1*.
 
 ## 1. Goal
 
@@ -19,7 +19,7 @@ and a deliberately slowed release gets flagged on the compare page.
 | Area | Feature |
 |---|---|
 | SDK | npm package + a script-tag build. Collects LCP, INP, CLS, FCP, TTFB through `web-vitals` (attribution build). One batched beacon per page view, sent when the page is hidden. Optional `release` tag. |
-| Ingest | `POST /api/ingest`: validation, site-key lookup, origin allowlist, bot filter, per-site rate limit, path normalization, writes raw events + histogram buckets. |
+| Ingest | `POST /api/ingest`: validation, site-key lookup, origin allowlist, bot filter, per-site rate limit, path normalization, writes raw events + histogram buckets. *(M1 shipped everything except the rate limit, path cap and histograms.)* |
 | Accounts | GitHub login. A user owns sites. Create, rename or delete a site; edit allowed origins; rotate the site key; make the dashboard public (read-only). |
 | Dashboard | Per site: p75 per page for each metric with good/needs-improvement/poor colouring, a p75 time series, mobile/desktop split, sample counts. Install snippet shown on the empty state. |
 | Compare | Choose two releases (defaults: the latest vs the one before it). Per page: p75 for each side, delta, p-value, verdict (regressed / improved / no significant change / not enough data). Top attribution targets (the elements or scripts responsible) for regressed pages. |
@@ -73,7 +73,7 @@ Opens a public dashboard link (e.g. the author's portfolio site) with no login a
 | **Drizzle ORM + drizzle-kit migrations** | SQL-shaped queries (we need raw SQL for percentiles anyway), plain SQL migration files committed to the repo, lightweight in serverless. | Prisma: heavier client, and raw SQL is clumsier. |
 | **Better Auth** (GitHub OAuth, DB sessions) | Auth.js is now maintained by the Better Auth team, which steers new projects to Better Auth. GitHub login is one click for a developer audience, and we store no passwords. | Auth.js v5: still labelled beta. Rolling our own: unnecessary security risk. |
 | **zod** | One schema validates ingest on the server and types the SDK payload. | Hand-written validation. |
-| **Vitest** (unit + integration), **PGlite** for tests | PGlite is real Postgres compiled to WASM, so tests need no Docker (this machine has none) and run the same locally and in CI. | Docker Postgres: not installed here. Mocking the DB: would hide the SQL we most need to test. |
+| **Vitest** (unit + integration) against **real Postgres 17** | *Changed in M1* (was PGlite): local Postgres via Homebrew and a `postgres:17` service container in CI means tests, dev and production all use the same driver (postgres.js) and the same engine. | PGlite: a second driver path only for tests. Mocking the DB: would hide the SQL we most need to test. |
 | **Playwright** (Chromium only) | One end-to-end test proves a real browser sends a real beacon that lands in the DB. | Testing the SDK only with mocks. |
 | **autocannon** | Load test for ingest, as an npm dev dependency. | k6: another runtime to install. |
 
@@ -109,8 +109,20 @@ flowchart LR
 This is a CORS-safelisted type, so the browser sends no preflight. That matters because a preflight
 during page unload is often cancelled. The server parses the body as JSON. If `sendBeacon` is missing
 or returns `false`, the SDK falls back to `fetch(..., { keepalive: true })`. All of a page view's metrics
-go in **one** beacon, sent on `visibilitychange → hidden` (the reliable unload signal on mobile); an
-`INP` value that changes later is sent in a second beacon only if needed.
+go in **one** beacon, sent on `visibilitychange → hidden` (the reliable unload signal on mobile).
+
+*Changed in M1, found by tracing a real browser:*
+- **No `pagehide` listener.** During unload, `pagehide` fires *before* `visibilitychange`, while the
+  page still says it's visible, so flushing there split one page view into 3 beacons.
+- **Microtask batching.** Metrics that `web-vitals` finalizes while the page is hidden are batched into
+  one send.
+- **`reportAllChanges: true`.** `web-vitals` processes interactions in an idle callback. If the page is
+  hidden before that callback runs, the final INP report sees no interactions, and the late processing
+  doesn't report, so a slow click just before leaving was lost. With `reportAllChanges`, every change
+  reaches our reporter, which keeps only the latest value per metric. Verified in Chromium: a click
+  100 ms before closing the tab now produces INP.
+- **Known limit:** a tab closed within the same frame as the click (0 ms) has no event-timing entry
+  yet, so no script can measure it.
 
 **2. Log-bucket histograms instead of storing every value forever (the core trade-off).**
 - Relative accuracy α = 1% → γ = (1+α)/(1−α) ≈ 1.0202. A value `x ≥ 1` goes to bucket `ceil(log_γ x)`, and
