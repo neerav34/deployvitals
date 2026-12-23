@@ -8,3 +8,7 @@ coverage/
 .DS_Store
 *.log
 .vercel/
+public/v.js
+next-env.d.ts
+test-results/
+playwright-report/
