@@ -40,15 +40,33 @@ describe('createReporter', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('sends immediately when a metric arrives after the page is hidden', () => {
+  it('batches metrics finalized while hidden into one beacon, sent in a microtask', async () => {
     const send = vi.fn();
     let hidden = false;
     const r = createReporter(send, () => hidden);
-    r.report({ name: 'LCP', value: 100 });
+    r.report({ name: 'TTFB', value: 12 });
+    r.report({ name: 'FCP', value: 30 });
     hidden = true;
-    r.flush();
-    r.report({ name: 'CLS', value: 0.02 }); // finalized late by web-vitals
+    // web-vitals reports these synchronously inside one visibilitychange listener
+    r.report({ name: 'CLS', value: 0.02 });
+    r.report({ name: 'LCP', value: 40 });
+    r.report({ name: 'INP', value: 160 });
+    expect(send).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0]![0].map((e: { n: string }) => e.n)).toEqual(['TTFB', 'FCP', 'CLS', 'LCP', 'INP']);
+    r.flush(); // the later bubble-phase flush finds nothing left
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it('still sends a late report on its own if it arrives after the batch went out', async () => {
+    const send = vi.fn();
+    const r = createReporter(send, () => true);
+    r.report({ name: 'LCP', value: 40 });
+    await Promise.resolve();
+    r.report({ name: 'INP', value: 300 });
+    await Promise.resolve();
     expect(send).toHaveBeenCalledTimes(2);
-    expect(send.mock.calls[1]![0]).toEqual([{ n: 'CLS', v: 0.02 }]);
+    expect(send.mock.calls[1]![0]).toEqual([{ n: 'INP', v: 300 }]);
   });
 });

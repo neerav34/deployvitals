@@ -35,12 +35,15 @@ export function toEvent(m: MetricLike): VitalEvent {
 
 /**
  * Collects the latest value per metric and sends them as one batch.
- * While the page is visible, values only accumulate. When the page is hidden, `flush` sends the batch;
- * a metric reported after that (web-vitals finalizing late) is sent straight away, since the page may never become visible again.
+ * While the page is visible, values only accumulate. When it becomes hidden, web-vitals finalizes CLS, LCP and INP
+ * synchronously inside one event listener; reports arriving while hidden are flushed in a microtask, so that whole
+ * group (plus FCP/TTFB already pending) leaves as a single beacon. `flush` also covers the case where nothing new was reported.
  */
 export function createReporter(send: (events: VitalEvent[]) => void, isHidden: () => boolean) {
   const pending = new Map<VitalEvent['n'], VitalEvent>();
+  let scheduled = false;
   const flush = () => {
+    scheduled = false;
     if (pending.size === 0) return;
     send([...pending.values()]);
     pending.clear();
@@ -48,7 +51,10 @@ export function createReporter(send: (events: VitalEvent[]) => void, isHidden: (
   return {
     report(m: MetricLike) {
       pending.set(m.name, toEvent(m));
-      if (isHidden()) flush();
+      if (isHidden() && !scheduled) {
+        scheduled = true;
+        queueMicrotask(flush);
+      }
     },
     flush,
   };

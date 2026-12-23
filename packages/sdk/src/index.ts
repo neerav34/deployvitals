@@ -42,18 +42,22 @@ export function init(options: InitOptions): void {
       () => document.visibilityState === 'hidden',
     );
     const report = reporter.report;
-    onLCP(report);
-    onINP(report);
-    onCLS(report);
-    onFCP(report);
-    onTTFB(report);
+    // reportAllChanges: the reporter keeps only the latest value per metric and sends on hide, so intermediate
+    // reports are free. Without it, an interaction processed after the page is hidden (web-vitals defers that
+    // work to an idle callback) is never reported, and a slow click right before leaving loses its INP.
+    const opts = { reportAllChanges: true };
+    onLCP(report, opts);
+    onINP(report, opts);
+    onCLS(report, opts);
+    onFCP(report, opts);
+    onTTFB(report, opts);
 
-    // web-vitals finalizes its metrics in capture-phase window listeners; this bubble-phase
-    // listener runs after them, so one beacon carries the final values.
+    // Only visibilitychange: during unload `pagehide` fires *before* it, while the page still reports "visible",
+    // and flushing there splits one page view into several beacons. This bubble-phase listener runs after
+    // web-vitals' capture-phase ones, sending whatever they didn't already flush.
     addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') reporter.flush();
     });
-    addEventListener('pagehide', reporter.flush);
   } catch {
     // Never throw into the host page.
   }
