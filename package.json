@@ -2,7 +2,7 @@
   "name": "deployvitals-monorepo",
   "private": true,
   "workspaces": ["packages/sdk", "apps/web"],
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=22.18" },
   "scripts": {
     "build": "npm run build -w deployvitals && npm run build -w @deployvitals/web",
     "typecheck": "npm run typecheck --workspaces",
