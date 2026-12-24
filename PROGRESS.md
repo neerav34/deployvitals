@@ -12,7 +12,7 @@ BETTER_AUTH_URL, DEMO_SITE_KEY, DEMO_RELEASE=live, DEMO_SITE_ID. Migrations + se
 repo root (the link is at the root).
 
 Verified live: all routes; 3 real-Chromium page views on /demo stored with attribution; 30/30 API beacons; cron
-triggered with `vercel crons run` → `retention_done`. **M1–M5 done; M6 mostly done.** Everything runs locally and in CI:
+triggered with `vercel crons run` → `retention_done`. Everything also runs locally and in CI:
 typecheck, 8 SDK + 78 collector tests (real Postgres), 2 Playwright end-to-end tests, gitleaks over full history.
 
 Next: give Vercel's GitHub app access to the repo (auto-deploys on push), publish the SDK to npm, instrument
