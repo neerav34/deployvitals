@@ -17,7 +17,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <header className="top">
           <div>
-            <Link href="/" className="brand">deployvitals</Link>
+            <Link href="/" className="brand">
+              <span className="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M2 13h4l2-6 4 12 3-8 2 2h5" /></svg></span>
+              deployvitals
+            </Link>
             {user ? (
               <>
                 <Link href="/sites">Sites</Link>

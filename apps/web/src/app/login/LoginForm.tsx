@@ -32,7 +32,7 @@ export function LoginForm({ github }: { github: boolean }) {
   }
 
   return (
-    <div className="panel" style={{ maxWidth: 420 }}>
+    <div className="panel auth-card">
       <form className="stack" onSubmit={onSubmit}>
         <label>
           Email
