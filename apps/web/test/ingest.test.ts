@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb } from '../src/db/index.ts';
-import { sites, vitalEvents } from '../src/db/schema.ts';
+import { sites, vitalEvents, vitalHist } from '../src/db/schema.ts';
+import { bucketOf } from '../src/stats/buckets.ts';
 import { handleIngest } from '../src/ingest/handler.ts';
 import { TEST_DB_URL } from './global-setup.ts';
 
@@ -27,7 +28,7 @@ async function errorCode(res: Response) {
 }
 
 beforeEach(async () => {
-  await db.execute(sql`TRUNCATE sites, vital_events CASCADE`);
+  await db.execute(sql`TRUNCATE sites, vital_events, vital_hist CASCADE`);
   await db.insert(sites).values({ name: 'Shop', publicKey: KEY, allowedOrigins: [ORIGIN] });
 });
 
@@ -98,5 +99,51 @@ describe('POST /api/ingest', () => {
     const res = await handleIngest(dead.db, beacon(valid));
     expect(res.status).toBe(503);
     await dead.close();
+  });
+});
+
+describe('histogram double write', () => {
+  it('writes one histogram row per (metric, bucket), in the current hour', async () => {
+    await handleIngest(db, beacon(valid));
+    const rows = await db.select().from(vitalHist).orderBy(vitalHist.metric);
+    expect(rows.map((r) => [r.metric, r.bucket, r.count, r.path, r.release])).toEqual([
+      ['LCP', bucketOf('LCP', 1834.2), 1, '/products/:id', 'a1b2c3'],
+      ['CLS', bucketOf('CLS', 0.04), 1, '/products/:id', 'a1b2c3'],
+    ]);
+    const hour = new Date(); // UTC hour boundary, while the test database runs in Asia/Kolkata
+    hour.setUTCMinutes(0, 0, 0);
+    expect(rows[0]!.hour.getTime()).toBe(hour.getTime());
+  });
+
+  it('merges repeated buckets by adding counts', async () => {
+    await handleIngest(db, beacon(valid));
+    await handleIngest(db, beacon(valid));
+    const rows = await db.select().from(vitalHist);
+    expect(rows.every((r) => r.count === 2)).toBe(true);
+  });
+
+  it('loses no updates and never deadlocks under 50 concurrent beacons', async () => {
+    const concurrent = createDb(TEST_DB_URL, 10);
+    // Same rows, alternating event order, so unsorted upserts would lock in opposite orders.
+    const flipped = { ...valid, e: [...valid.e].reverse() };
+    const results = await Promise.all(
+      Array.from({ length: 50 }, (_, i) => handleIngest(concurrent.db, beacon(i % 2 ? valid : flipped))),
+    );
+    await concurrent.close();
+    expect(results.map((r) => r.status)).toEqual(Array(50).fill(204));
+    const rows = await db.select().from(vitalHist);
+    expect(rows.map((r) => r.count)).toEqual([50, 50]);
+    expect(await db.$count(vitalEvents)).toBe(100);
+  });
+
+  it('rolls back raw events when the histogram write fails (no partial writes)', async () => {
+    await db.execute(sql`ALTER TABLE vital_hist ADD CONSTRAINT test_force_failure CHECK (bucket < -100) NOT VALID`);
+    try {
+      const res = await handleIngest(db, beacon(valid));
+      expect(res.status).toBe(503);
+      expect(await db.$count(vitalEvents)).toBe(0);
+    } finally {
+      await db.execute(sql`ALTER TABLE vital_hist DROP CONSTRAINT test_force_failure`);
+    }
   });
 });

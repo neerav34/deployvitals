@@ -1,6 +1,7 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/index.ts';
-import { sites, vitalEvents } from '../db/schema.ts';
+import { sites, vitalEvents, vitalHist } from '../db/schema.ts';
+import { bucketOf } from '../stats/buckets.ts';
 import { deviceFromUserAgent, isBot, normalizePath } from './normalize.ts';
 import { MAX_BODY_BYTES, payloadSchema } from './validate.ts';
 
@@ -60,10 +61,35 @@ export async function handleIngest(db: Db, req: Request): Promise<Response> {
   const path = normalizePath(payload.p);
   const device = deviceFromUserAgent(ua);
   const release = payload.r ?? '';
+  // One beacon -> histogram increments, merged per (metric, bucket) and sorted so concurrent transactions lock
+  // rows in the same order (two beacons upserting the same rows in opposite orders could deadlock).
+  const increments = new Map<string, { metric: (typeof payload.e)[number]['n']; bucket: number; count: number }>();
+  for (const e of payload.e) {
+    const bucket = bucketOf(e.n, e.v);
+    const key = `${e.n}|${bucket}`;
+    const cur = increments.get(key);
+    if (cur) cur.count++;
+    else increments.set(key, { metric: e.n, bucket, count: 1 });
+  }
+  // Hours are truncated in UTC explicitly: in a session zone like IST (+5:30) plain date_trunc shifts every boundary.
+  const histRows = [...increments.values()]
+    .sort((a, b) => (a.metric < b.metric ? -1 : a.metric > b.metric ? 1 : a.bucket - b.bucket))
+    .map((i) => ({ siteId: site.id, metric: i.metric, hour: sql`date_trunc('hour', now(), 'UTC')`, path, device, release, bucket: i.bucket, count: i.count }));
+
   try {
-    await db.insert(vitalEvents).values(
-      payload.e.map((e) => ({ siteId: site.id, path, metric: e.n, value: e.v, device, release, target: e.t ?? null })),
-    );
+    // Raw events and histogram counts commit together, so the two never disagree.
+    await db.transaction(async (tx) => {
+      await tx.insert(vitalEvents).values(
+        payload.e.map((e) => ({ siteId: site.id, path, metric: e.n, value: e.v, device, release, target: e.t ?? null })),
+      );
+      await tx
+        .insert(vitalHist)
+        .values(histRows)
+        .onConflictDoUpdate({
+          target: [vitalHist.siteId, vitalHist.metric, vitalHist.hour, vitalHist.path, vitalHist.device, vitalHist.release, vitalHist.bucket],
+          set: { count: sql`${vitalHist.count} + excluded.count` },
+        });
+    });
   } catch (err) {
     console.error(JSON.stringify({ msg: 'ingest_write_failed', siteId: site.id, err: String(err) }));
     return error(503, 'unavailable', 'could not store events', cors);
