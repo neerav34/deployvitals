@@ -7,6 +7,7 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { createDb } from '../src/db/index.ts';
 import { sites, vitalEvents, vitalHist } from '../src/db/schema.ts';
+import { ensureUser } from '../src/sites/service.ts';
 import type { MetricName } from '../src/ingest/validate.ts';
 import { bucketOf, exactPercentile, percentileFromBuckets } from '../src/stats/buckets.ts';
 
@@ -76,7 +77,8 @@ async function storage(url: string) {
   console.log('|---|---|---|---|---|---|---|---|');
   for (const pageViews of [10_000, 100_000, 1_000_000]) {
     await db.execute(sql`TRUNCATE sites, vital_events, vital_hist CASCADE`);
-    const [site] = await db.insert(sites).values({ name: 'bench', publicKey: 'dv_' + 'b'.repeat(22), allowedOrigins: ['https://bench.test'] }).returning();
+    const ownerId = await ensureUser(db, { id: 'bench', email: 'bench@deployvitals.invalid', name: 'bench' });
+    const [site] = await db.insert(sites).values({ ownerId, name: 'bench', publicKey: 'dv_' + 'b'.repeat(22), allowedOrigins: ['https://bench.test'] }).returning();
     const r = rng(pageViews);
     const start = Date.UTC(2026, 11, 1);
     const hist = new Map<string, number>();

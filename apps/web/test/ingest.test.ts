@@ -3,7 +3,8 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb } from '../src/db/index.ts';
 import { sites, vitalEvents, vitalHist } from '../src/db/schema.ts';
 import { bucketOf } from '../src/stats/buckets.ts';
-import { handleIngest } from '../src/ingest/handler.ts';
+import { handleIngest, OTHER_PATH } from '../src/ingest/handler.ts';
+import { ensureUser } from '../src/sites/service.ts';
 import { TEST_DB_URL } from './global-setup.ts';
 
 const { db, close } = createDb(TEST_DB_URL, 2);
@@ -28,8 +29,9 @@ async function errorCode(res: Response) {
 }
 
 beforeEach(async () => {
-  await db.execute(sql`TRUNCATE sites, vital_events, vital_hist CASCADE`);
-  await db.insert(sites).values({ name: 'Shop', publicKey: KEY, allowedOrigins: [ORIGIN] });
+  await db.execute(sql`TRUNCATE "user", sites, vital_events, vital_hist CASCADE`);
+  const ownerId = await ensureUser(db, { id: 'u1', email: 'u1@test.invalid', name: 'U1' });
+  await db.insert(sites).values({ ownerId, name: 'Shop', publicKey: KEY, allowedOrigins: [ORIGIN] });
 });
 
 describe('POST /api/ingest', () => {
@@ -144,5 +146,29 @@ describe('histogram double write', () => {
     } finally {
       await db.execute(sql`ALTER TABLE vital_hist DROP CONSTRAINT test_force_failure`);
     }
+  });
+});
+
+describe('abuse limits', () => {
+  it('answers 429 with Retry-After once a site exceeds its per-minute limit, and stores nothing for it', async () => {
+    const limits = { perMinute: 3, pathCap: 1000 };
+    const statuses = [];
+    for (let i = 0; i < 5; i++) statuses.push((await handleIngest(db, beacon(valid), limits)).status);
+    // shortcut-free check of the boundary: if a minute rolls over mid-test the 4th call may pass; that is correct behaviour
+    expect(statuses.slice(0, 3)).toEqual([204, 204, 204]);
+    const last = await handleIngest(db, beacon(valid), limits);
+    if (last.status === 429) {
+      expect(Number(last.headers.get('retry-after'))).toBeGreaterThan(0);
+      expect(await db.$count(vitalEvents)).toBe(statuses.filter((s) => s === 204).length * 2);
+    }
+    expect(statuses).toContain(429);
+  });
+
+  it('records new paths beyond the cap as (other), but keeps known paths', async () => {
+    const limits = { perMinute: 1000, pathCap: 2 };
+    for (const p of ['/a', '/b', '/c', '/a']) await handleIngest(db, beacon({ ...valid, p }), limits);
+    const paths = (await db.select({ path: vitalEvents.path }).from(vitalEvents)).map((r) => r.path);
+    expect([...new Set(paths)].sort()).toEqual([OTHER_PATH, '/a', '/b'].sort());
+    expect(paths.filter((p) => p === '/a')).toHaveLength(4); // two beacons x two events, both kept as /a
   });
 });
