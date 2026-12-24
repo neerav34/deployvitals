@@ -21,7 +21,10 @@ https://neerav-portfolio-nine.vercel.app, release `2026-12-25`; bump `data-relea
 real Chromium visit (all 5 metrics, LCP 656 ms on the hero name), then the test rows were deleted. To own it from a
 real account: sign up, then `UPDATE sites SET owner_id = '<user id>' WHERE id = '9012eafa-...'`.
 
-Next: give Vercel's GitHub app access to the repo (auto-deploys on push), publish the SDK to npm, measure Neon CU-hours after a week, make the repo public.
+**npm:** `deployvitals@0.1.0` published 2026-12-25 by `neerav34` (2FA on; new packages are held for a few minutes
+of processing behind a `0.0.0-stage` placeholder). Verified with a clean `npm install` + import.
+
+Next: give Vercel's GitHub app access to the repo (auto-deploys on push), measure Neon CU-hours after a week, make the repo public.
 
 Local environment: Postgres 17 via Homebrew (`brew services start postgresql@17`), databases `deployvitals`,
 `deployvitals_test`, `deployvitals_e2e` (the e2e setup creates the last one), `deployvitals_bench` (benchmark creates
@@ -72,7 +75,6 @@ is why tests pin a non-UTC timezone: all day/hour bucketing is explicitly UTC.
 ## Needs the author's account (ask before each)
 
 - Vercel GitHub app access to `neerav34/deployvitals` (GitHub → Settings → Applications → Vercel → Repository access).
-- npm publish of `deployvitals` (check the name is still free).
 - GitHub OAuth app (optional).
 - Adding the script to `neerav-portfolio` for real traffic; making the repo public.
 

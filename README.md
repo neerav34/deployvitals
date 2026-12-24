@@ -4,6 +4,7 @@
 element caused it.**
 
 [![CI](https://github.com/neerav34/deployvitals/actions/workflows/ci.yml/badge.svg)](https://github.com/neerav34/deployvitals/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/deployvitals)](https://www.npmjs.com/package/deployvitals)
 
 **Live:** https://deployvitals.vercel.app (Vercel Hobby + Neon Free). Try [the demo page](https://deployvitals.vercel.app/demo),
 then see its data on the [public demo dashboard](https://deployvitals.vercel.app/sites/d4d85d00-a0e8-4b00-b57c-bbd0bf1bb7db).
@@ -41,6 +42,10 @@ comparisons between two *identical* releases at 100 views per page.
 - **Retention**: a daily job deletes raw events after 7 days and histogram days after 90.
 
 ## Usage
+
+```bash
+npm install deployvitals
+```
 
 ```ts
 import { init } from 'deployvitals';
