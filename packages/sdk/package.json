@@ -14,7 +14,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
   "repository": {
     "type": "git",
@@ -44,5 +45,9 @@
     "tsup": "^9.0.0",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
+  },
+  "homepage": "https://github.com/neerav34/deployvitals#readme",
+  "bugs": {
+    "url": "https://github.com/neerav34/deployvitals/issues"
   }
 }
