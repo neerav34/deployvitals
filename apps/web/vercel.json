@@ -1,4 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "cd ../.. && npm ci",
+  "buildCommand": "cd ../.. && npm run build",
   "crons": [{ "path": "/api/cron/retention", "schedule": "0 3 * * *" }]
 }
