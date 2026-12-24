@@ -43,7 +43,7 @@ export function LineChart({ points, metric, hourly }: { points: Point[]; metric:
             </circle>
           ),
         )}
-        {points.map((p, i) => (i % every === 0 ? <text key={p.t} x={x(i)} y={H - 8} textAnchor="middle">{label(p.t)}</text> : null))}
+        {points.map((p, i) => (i % every === 0 ? <text key={p.t} x={x(i)} y={H - 8} textAnchor={i === points.length - 1 ? 'end' : 'middle'}>{label(p.t)}</text> : null))}
       </svg>
       <details>
         <summary className="muted">Show data table</summary>
