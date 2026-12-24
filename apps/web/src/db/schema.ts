@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, doublePrecision, index, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, check, doublePrecision, index, integer, pgEnum, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 export const vitalMetric = pgEnum('vital_metric', ['LCP', 'INP', 'CLS', 'FCP', 'TTFB']);
 export const deviceClass = pgEnum('device_class', ['mobile', 'desktop']);
@@ -44,5 +44,29 @@ export const vitalEvents = pgTable(
     check('vital_events_path_len', sql`length(${t.path}) <= 512`),
     check('vital_events_release_len', sql`length(${t.release}) <= 64`),
     check('vital_events_target_len', sql`length(${t.target}) <= 256`),
+  ],
+);
+
+// Long-term storage: one row per (site, metric, hour, path, device, release, bucket) holding a count.
+// Rows merge by addition, so ingest is a single atomic upsert and any time range or release is a SUM.
+export const vitalHist = pgTable(
+  'vital_hist',
+  {
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    metric: vitalMetric('metric').notNull(),
+    hour: timestamp('hour', { withTimezone: true }).notNull(),
+    path: text('path').notNull(),
+    device: deviceClass('device').notNull(),
+    release: text('release').notNull().default(''),
+    bucket: smallint('bucket').notNull(),
+    count: integer('count').notNull(),
+  },
+  (t) => [
+    // Column order serves the main dashboard query: one site, one metric, a time range.
+    primaryKey({ columns: [t.siteId, t.metric, t.hour, t.path, t.device, t.release, t.bucket] }),
+    index('vital_hist_release_idx').on(t.siteId, t.release, t.metric),
+    check('vital_hist_count_pos', sql`${t.count} > 0`),
   ],
 );
