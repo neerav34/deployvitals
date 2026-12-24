@@ -15,8 +15,13 @@ Verified live: all routes; 3 real-Chromium page views on /demo stored with attri
 triggered with `vercel crons run` → `retention_done`. Everything also runs locally and in CI:
 typecheck, 8 SDK + 78 collector tests (real Postgres), 2 Playwright end-to-end tests, gitleaks over full history.
 
-Next: give Vercel's GitHub app access to the repo (auto-deploys on push), publish the SDK to npm, instrument
-`neerav-portfolio`, measure Neon CU-hours after a week, make the repo public.
+**Portfolio instrumented 2026-12-25:** `neerav-portfolio` (static index.html) loads `/v.js` with site
+`neerav-portfolio` (id 9012eafa-8b3d-4e19-84e9-6f6719197675, public, owner `seed-owner`, origin
+https://neerav-portfolio-nine.vercel.app, release `2026-12-25`; bump `data-release` on each deploy). Verified with a
+real Chromium visit (all 5 metrics, LCP 656 ms on the hero name), then the test rows were deleted. To own it from a
+real account: sign up, then `UPDATE sites SET owner_id = '<user id>' WHERE id = '9012eafa-...'`.
+
+Next: give Vercel's GitHub app access to the repo (auto-deploys on push), publish the SDK to npm, measure Neon CU-hours after a week, make the repo public.
 
 Local environment: Postgres 17 via Homebrew (`brew services start postgresql@17`), databases `deployvitals`,
 `deployvitals_test`, `deployvitals_e2e` (the e2e setup creates the last one), `deployvitals_bench` (benchmark creates
