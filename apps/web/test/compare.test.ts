@@ -5,7 +5,7 @@ import { mannWhitney } from '../src/stats/mannwhitney.ts';
 import { rating } from '../src/stats/thresholds.ts';
 
 // Reference values from scipy 1.17.1: mannwhitneyu(head, base, alternative='two-sided', method='asymptotic', use_continuity=True)
-const SCIPY = [
+const SCIPY: { base: Record<number, number>; head: Record<number, number>; u: number; p: number }[] = [
   { base: { 1: 3, 2: 5, 3: 2 }, head: { 2: 4, 3: 6, 4: 3 }, u: 106.0, p: 0.007940909479105166 },
   { base: { 10: 50, 11: 30, 12: 20 }, head: { 10: 48, 11: 32, 12: 20 }, u: 5080.0, p: 0.8326002001714521 },
   { base: { 5: 1 }, head: { 5: 1, 6: 1 }, u: 1.5, p: 1.0 },
