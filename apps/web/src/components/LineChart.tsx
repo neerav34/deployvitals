@@ -24,21 +24,32 @@ export function LineChart({ points, metric, hourly }: { points: Point[]; metric:
     } else current += `${current ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.p75).toFixed(1)}`;
   });
   if (current) segments.push(current);
+  // Area under each segment: the segment, then down to the x-axis and back.
+  const base = (H - PAD.b).toFixed(1);
+  const areas = segments.map((d) => {
+    const xs = [...d.matchAll(/[ML]([\d.]+),/g)].map((m) => m[1]);
+    return `${d}L${xs.at(-1)},${base}L${xs[0]},${base}Z`;
+  });
   const every = Math.ceil(points.length / 8);
 
   return (
     <figure style={{ margin: 0 }}>
-      <svg className="chart panel" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`p75 ${metric} over time; ${values.length} of ${points.length} periods have data`} style={{ width: '100%', height: 'auto', padding: 0 }}>
+      <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`p75 ${metric} over time; ${values.length} of ${points.length} periods have data`} style={{ width: '100%', height: 'auto', padding: 0 }}>
         {[good, poor].filter((v) => v < max).map((v, i) => (
           <g key={v}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} stroke={i === 0 ? 'var(--good)' : 'var(--poor)'} strokeDasharray="4 4" />
             <text x={PAD.l - 6} y={y(v) + 4} textAnchor="end">{formatValue(metric, v)}</text>
           </g>
         ))}
-        {segments.map((d) => <path key={d} d={d} fill="none" stroke="var(--accent)" strokeWidth={2} />)}
+        <defs>
+          <linearGradient id="dv-line" x1="0" x2="1"><stop offset="0" stopColor="#8b7bff" /><stop offset="1" stopColor="#22d3ee" /></linearGradient>
+          <linearGradient id="dv-area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#8b7bff" stopOpacity=".35" /><stop offset="1" stopColor="#8b7bff" stopOpacity="0" /></linearGradient>
+        </defs>
+        {areas.map((d) => <path key={`a${d}`} className="area" d={d} fill="url(#dv-area)" />)}
+        {segments.map((d) => <path key={d} className="line" d={d} pathLength={1} fill="none" stroke="url(#dv-line)" strokeWidth={2.5} strokeLinejoin="round" />)}
         {points.map((p, i) =>
           p.p75 === null ? null : (
-            <circle key={p.t} cx={x(i)} cy={y(p.p75)} r={3} fill="var(--accent)">
+            <circle key={p.t} cx={x(i)} cy={y(p.p75)} r={3.5} fill="#0d1322" stroke="#a9b8ff" strokeWidth={2} style={{ '--i': i } as React.CSSProperties}>
               <title>{`${label(p.t)}: p75 ${formatValue(metric, p.p75)} (n=${p.n})`}</title>
             </circle>
           ),

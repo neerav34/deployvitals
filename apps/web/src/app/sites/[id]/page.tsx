@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Gauge } from '@/components/Gauge.tsx';
 import { Badge } from '@/components/Badge.tsx';
 import { InstallSnippet } from '@/components/InstallSnippet.tsx';
 import { LineChart } from '@/components/LineChart.tsx';
@@ -70,11 +71,14 @@ export default async function Overview({ params, searchParams }: { params: Promi
       </div>
       <p className="muted">75th percentile of real page views{range === '24h' ? ' in the last 24 hours (exact)' : ` over the last ${range} (UTC days)`}. Click a metric to chart it.</p>
       <div className="grid">
-        {METRICS.map((m) => (
-          <Link key={m} className="card" href={withParams(base, current, { metric: m })} aria-current={m === metric}>
-            <div className="muted">{m}</div>
-            <div className="value">{formatValue(m, cards[m].p75)}</div>
-            <Badge value={cards[m].rating} /> <span className="muted">n={cards[m].n}</span>
+        {METRICS.map((m, i) => (
+          <Link key={m} className="card metric-card" href={withParams(base, current, { metric: m })} aria-current={m === metric} style={{ '--i': i } as React.CSSProperties}>
+            <Gauge metric={m} value={cards[m].p75} rating={cards[m].rating} size={40} label={false} />
+            <div>
+              <div className="muted">{m}</div>
+              <div className="value">{formatValue(m, cards[m].p75)}</div>
+              <Badge value={cards[m].rating} /> <span className="muted">n={cards[m].n}</span>
+            </div>
           </Link>
         ))}
       </div>
