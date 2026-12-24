@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/index.ts';
-import { rateLimits, sites, vitalEvents, vitalHist } from '../db/schema.ts';
+import { rateLimits, releases, sites, vitalEvents, vitalHist } from '../db/schema.ts';
 import { bucketOf } from '../stats/buckets.ts';
 import { deviceFromUserAgent, isBot, normalizePath } from './normalize.ts';
 import { MAX_BODY_BYTES, payloadSchema } from './validate.ts';
@@ -143,6 +143,7 @@ export async function handleIngest(db: Db, req: Request, limits: IngestLimits = 
           target: [vitalHist.siteId, vitalHist.metric, vitalHist.day, vitalHist.path, vitalHist.device, vitalHist.release, vitalHist.bucket],
           set: { count: sql`${vitalHist.count} + excluded.count` },
         });
+      if (release) await tx.insert(releases).values({ siteId: site.id, release }).onConflictDoNothing();
     });
   } catch (err) {
     console.error(JSON.stringify({ msg: 'ingest_write_failed', siteId: site.id, err: String(err) }));

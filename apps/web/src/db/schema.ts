@@ -104,3 +104,16 @@ export const rateLimits = pgTable(
   },
   (t) => [primaryKey({ columns: [t.siteId, t.windowStart] })],
 );
+
+// First time each release was seen per site: orders releases so Compare can default to "latest vs previous".
+export const releases = pgTable(
+  'releases',
+  {
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    release: text('release').notNull(),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.siteId, t.release] }), index('releases_first_seen_idx').on(t.siteId, t.firstSeenAt)],
+);

@@ -29,6 +29,13 @@
       "when": 1798105596632,
       "tag": "0003_auth_and_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798105985321,
+      "tag": "0004_releases",
+      "breakpoints": true
     }
   ]
 }
