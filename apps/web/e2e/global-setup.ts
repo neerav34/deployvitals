@@ -17,7 +17,7 @@ export default async function setup() {
 
   const { db, close } = createDb(E2E_DB_URL, 1);
   await migrate(db, { migrationsFolder: new URL('../drizzle', import.meta.url).pathname });
-  await db.execute(sql`TRUNCATE "user", sites, vital_events, vital_hist CASCADE`);
+  await db.execute(sql`TRUNCATE "user", session, account, sites, vital_events, vital_hist, releases, site_paths, rate_limits CASCADE`);
   const ownerId = await ensureUser(db, { id: 'seed-owner', email: 'seed-owner@deployvitals.invalid', name: 'Seed owner' });
   await db.insert(sites).values({ ownerId, isPublic: true, name: 'E2E', publicKey: E2E_SITE_KEY, allowedOrigins: ['http://localhost:3100'] });
   await close();
