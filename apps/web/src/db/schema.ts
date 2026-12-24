@@ -1,21 +1,28 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, date, doublePrecision, index, integer, pgEnum, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, date, doublePrecision, index, integer, pgEnum, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { user } from './auth-schema.ts';
+
+export * from './auth-schema.ts';
 
 export const vitalMetric = pgEnum('vital_metric', ['LCP', 'INP', 'CLS', 'FCP', 'TTFB']);
 export const deviceClass = pgEnum('device_class', ['mobile', 'desktop']);
 
-// Owner (user) column arrives with auth in M3.
 export const sites = pgTable(
   'sites',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     // Public by design: it ships in every page's HTML. Abuse is bounded by origin allowlist + rate limits, not secrecy.
     publicKey: text('public_key').notNull().unique(),
     allowedOrigins: text('allowed_origins').array().notNull(),
+    isPublic: boolean('is_public').notNull().default(false), // read-only public dashboard
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    index('sites_owner_idx').on(t.ownerId),
     check('sites_name_len', sql`length(${t.name}) BETWEEN 1 AND 100`),
     check('sites_origins_count', sql`cardinality(${t.allowedOrigins}) BETWEEN 1 AND 10`),
   ],
@@ -71,4 +78,29 @@ export const vitalHist = pgTable(
     index('vital_hist_release_idx').on(t.siteId, t.release, t.metric),
     check('vital_hist_count_pos', sql`${t.count} > 0`),
   ],
+);
+
+// Distinct paths seen per site, to cap cardinality: beyond the cap new paths are stored as '(other)'.
+export const sitePaths = pgTable(
+  'site_paths',
+  {
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    path: text('path').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.siteId, t.path] })],
+);
+
+// Fixed one-minute windows per site; old windows are deleted by the daily retention job.
+export const rateLimits = pgTable(
+  'rate_limits',
+  {
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    windowStart: timestamp('window_start', { withTimezone: true }).notNull(),
+    count: integer('count').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.siteId, t.windowStart] })],
 );
