@@ -4,12 +4,19 @@ Use this file to resume work in a new session. Newest entries at the top of each
 
 ## Current status (2026-12-24)
 
-**M1–M5 done; M6 done except the steps that need the author's accounts.** Everything runs locally and in CI:
+**M1–M5 done; M6 deployed 2026-12-25 to https://deployvitals.vercel.app** (Vercel Hobby, team
+`neerav-jhas-projects`, project `deployvitals`, root `apps/web`; Neon Free `deployvitals-db` via the Vercel
+Marketplace, region iad1). Production env: DATABASE_URL (Neon), BETTER_AUTH_SECRET, CRON_SECRET (generated, sensitive),
+BETTER_AUTH_URL, DEMO_SITE_KEY, DEMO_RELEASE=live, DEMO_SITE_ID. Migrations + seed run from a laptop with
+`DATABASE_URL_UNPOOLED` (`vercel env pull` into a file outside the repo). Deploy: `npx vercel deploy --prod` from the
+repo root (the link is at the root).
+
+Verified live: all routes; 3 real-Chromium page views on /demo stored with attribution; 30/30 API beacons; cron
+triggered with `vercel crons run` → `retention_done`. **M1–M5 done; M6 mostly done.** Everything runs locally and in CI:
 typecheck, 8 SDK + 78 collector tests (real Postgres), 2 Playwright end-to-end tests, gitleaks over full history.
 
-Next (each needs the author's go-ahead, see "Needs the author's account"): deploy to Vercel + Neon, set
-`CRON_SECRET`, run migrations + seed against Neon, publish the SDK to npm, instrument `neerav-portfolio`, measure Neon
-CU-hours and real latency, make the repo public.
+Next: give Vercel's GitHub app access to the repo (auto-deploys on push), publish the SDK to npm, instrument
+`neerav-portfolio`, measure Neon CU-hours after a week, make the repo public.
 
 Local environment: Postgres 17 via Homebrew (`brew services start postgresql@17`), databases `deployvitals`,
 `deployvitals_test`, `deployvitals_e2e` (the e2e setup creates the last one), `deployvitals_bench` (benchmark creates
@@ -59,14 +66,15 @@ is why tests pin a non-UTC timezone: all day/hour bucketing is explicitly UTC.
 
 ## Needs the author's account (ask before each)
 
-- Vercel project (root `apps/web`, env vars from `.env.example`, `CRON_SECRET`) and Neon project (free tier).
+- Vercel GitHub app access to `neerav34/deployvitals` (GitHub → Settings → Applications → Vercel → Repository access).
 - npm publish of `deployvitals` (check the name is still free).
 - GitHub OAuth app (optional).
 - Adding the script to `neerav-portfolio` for real traffic; making the repo public.
 
 ## Not yet verified
 
-- Anything on Vercel/Neon: cold starts, network latency per DB round trip, real CU-hours used, the cron firing.
+- Server-side ingest duration on Vercel (only round trips from India measured), Neon CU-hours over a real week, the
+  cron firing on its own schedule (it was triggered manually).
 - SDK in Safari and Firefox (e2e runs Chromium only).
 - The `fetch keepalive` fallback (only used when `sendBeacon` is missing or refuses the payload).
 - Whether Cloudflare Web Analytics compares releases (affects how the README positions the project).

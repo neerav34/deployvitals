@@ -5,8 +5,9 @@ element caused it.**
 
 [![CI](https://github.com/neerav34/deployvitals/actions/workflows/ci.yml/badge.svg)](https://github.com/neerav34/deployvitals/actions/workflows/ci.yml)
 
-> **Status:** works end to end locally and in CI (SDK → collector → dashboard → release comparison). Not deployed
-> yet: the hosted demo, npm publish and a real production site come next. See [PROGRESS.md](PROGRESS.md).
+**Live:** https://deployvitals.vercel.app (Vercel Hobby + Neon Free). Try [the demo page](https://deployvitals.vercel.app/demo),
+then see its data on the [public demo dashboard](https://deployvitals.vercel.app/sites/d4d85d00-a0e8-4b00-b57c-bbd0bf1bb7db).
+Status and next steps: [PROGRESS.md](PROGRESS.md).
 
 ![Compare page: release b flagged as an INP regression on /demo, caused by #slow-button](docs/screenshots/compare.png)
 
@@ -112,6 +113,7 @@ Every number comes from this repository, with the command that reproduces it. Si
 | Detection rate of a 20% LCP slowdown (*simulated*) | 9.8% at 100 views/page/release · **90.6%** at 500 · **100%** at 2,000 | same |
 | Real-browser experiment: 3 releases × 150 Chromium page views | identical builds → no change; +30 ms click work → **INP +17.4% flagged, p = 3.5e-50**, cause `#slow-button`; 450/450 beacons delivered | `node apps/web/scripts/experiment-browser.ts` → [report](docs/benchmarks/m5-browser-experiment.md) |
 | Ingest load test (local prod build + Postgres, Apple M1, 50 connections, 30 s) | **785 beacons/s**, p50 60 ms, p99 115 ms; 23,593/23,593 stored | [report](docs/benchmarks/m6-load.md) |
+| Production smoke test (2026-12-25): real Chromium on the live demo page | 3/3 page views stored in Neon with INP attribution; 30/30 API beacons accepted (median 355 ms round trip from India to US-East, mostly network); retention cron ran in 9 ms | see PROGRESS.md |
 | Tests | 8 SDK + 78 collector/API/stats (Vitest, real Postgres) + 2 Playwright end-to-end | `npm test && npm run e2e` |
 
 ## Local setup
@@ -165,8 +167,8 @@ container, plus a gitleaks scan of the full history.
 
 ## Known limitations
 
-- **Not deployed yet.** Free-tier ceilings (from the official docs, 2026-12-24): Vercel Hobby allows 1M function
-  invocations/month and is non-commercial only; Neon Free has 1 GB storage and 100 compute-hours/month, and any
+- **Free-tier ceilings** (from the official docs, 2026-12-24): Vercel Hobby allows 1M function invocations/month and
+  is non-commercial only; Neon Free has 1 GB storage and 100 compute-hours/month, and any
   beacon keeps the database awake for 5 minutes. With 7 days of raw events, about 1M page views/week (≈ 760 MB raw in
   the benchmark) is the storage ceiling; steady traffic would exhaust compute-hours first.
 - Low-traffic pages: a 20% slowdown needs roughly 500 views per page per release to be caught reliably.
@@ -174,6 +176,8 @@ container, plus a gitleaks scan of the full history.
 - Browser-tested in Chromium only; Safari and Firefox are untested (metric support there depends on the browser).
 - A beacon sent while the browser process is exiting can be lost (seen in the experiment; the SDK can't fix this).
 - The site key is public: a script forging `Origin` can send fake data, bounded by the rate limit and path cap.
+- Server-rendered pages with a loading state return HTTP 200 for an unknown site (Next.js starts streaming before
+  the not-found decision); the page says "Not found" with `noindex`, and the JSON API returns 404.
 - No alerts (email/Slack) or PR comments yet: the Compare page is where regressions show up.
 
 ## License
