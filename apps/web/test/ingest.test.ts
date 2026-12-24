@@ -103,16 +103,15 @@ describe('POST /api/ingest', () => {
 });
 
 describe('histogram double write', () => {
-  it('writes one histogram row per (metric, bucket), in the current hour', async () => {
+  it('writes one histogram row per (metric, bucket), on the current UTC day', async () => {
     await handleIngest(db, beacon(valid));
     const rows = await db.select().from(vitalHist).orderBy(vitalHist.metric);
     expect(rows.map((r) => [r.metric, r.bucket, r.count, r.path, r.release])).toEqual([
       ['LCP', bucketOf('LCP', 1834.2), 1, '/products/:id', 'a1b2c3'],
       ['CLS', bucketOf('CLS', 0.04), 1, '/products/:id', 'a1b2c3'],
     ]);
-    const hour = new Date(); // UTC hour boundary, while the test database runs in Asia/Kolkata
-    hour.setUTCMinutes(0, 0, 0);
-    expect(rows[0]!.hour.getTime()).toBe(hour.getTime());
+    // UTC date, while the test database session runs in Asia/Kolkata (+5:30)
+    expect(rows[0]!.day).toBe(new Date().toISOString().slice(0, 10));
   });
 
   it('merges repeated buckets by adding counts', async () => {

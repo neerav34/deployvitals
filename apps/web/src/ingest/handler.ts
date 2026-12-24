@@ -71,10 +71,10 @@ export async function handleIngest(db: Db, req: Request): Promise<Response> {
     if (cur) cur.count++;
     else increments.set(key, { metric: e.n, bucket, count: 1 });
   }
-  // Hours are truncated in UTC explicitly: in a session zone like IST (+5:30) plain date_trunc shifts every boundary.
+  // Days are taken in UTC explicitly: in the session zone (e.g. IST, +5:30) the date flips at the wrong moment.
   const histRows = [...increments.values()]
     .sort((a, b) => (a.metric < b.metric ? -1 : a.metric > b.metric ? 1 : a.bucket - b.bucket))
-    .map((i) => ({ siteId: site.id, metric: i.metric, hour: sql`date_trunc('hour', now(), 'UTC')`, path, device, release, bucket: i.bucket, count: i.count }));
+    .map((i) => ({ siteId: site.id, metric: i.metric, day: sql`(now() AT TIME ZONE 'UTC')::date`, path, device, release, bucket: i.bucket, count: i.count }));
 
   try {
     // Raw events and histogram counts commit together, so the two never disagree.
@@ -86,7 +86,7 @@ export async function handleIngest(db: Db, req: Request): Promise<Response> {
         .insert(vitalHist)
         .values(histRows)
         .onConflictDoUpdate({
-          target: [vitalHist.siteId, vitalHist.metric, vitalHist.hour, vitalHist.path, vitalHist.device, vitalHist.release, vitalHist.bucket],
+          target: [vitalHist.siteId, vitalHist.metric, vitalHist.day, vitalHist.path, vitalHist.device, vitalHist.release, vitalHist.bucket],
           set: { count: sql`${vitalHist.count} + excluded.count` },
         });
     });

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, doublePrecision, index, integer, pgEnum, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, check, date, doublePrecision, index, integer, pgEnum, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 export const vitalMetric = pgEnum('vital_metric', ['LCP', 'INP', 'CLS', 'FCP', 'TTFB']);
 export const deviceClass = pgEnum('device_class', ['mobile', 'desktop']);
@@ -47,8 +47,10 @@ export const vitalEvents = pgTable(
   ],
 );
 
-// Long-term storage: one row per (site, metric, hour, path, device, release, bucket) holding a count.
+// Long-term storage: one row per (site, metric, UTC day, path, device, release, bucket) holding a count.
 // Rows merge by addition, so ingest is a single atomic upsert and any time range or release is a SUM.
+// Daily, not hourly: measured in M2, hourly cells held ~1 event per row at 100k page views/week (no saving at all);
+// hourly views of the last 7 days come from raw events instead.
 export const vitalHist = pgTable(
   'vital_hist',
   {
@@ -56,7 +58,7 @@ export const vitalHist = pgTable(
       .notNull()
       .references(() => sites.id, { onDelete: 'cascade' }),
     metric: vitalMetric('metric').notNull(),
-    hour: timestamp('hour', { withTimezone: true }).notNull(),
+    day: date('day', { mode: 'string' }).notNull(),
     path: text('path').notNull(),
     device: deviceClass('device').notNull(),
     release: text('release').notNull().default(''),
@@ -64,8 +66,8 @@ export const vitalHist = pgTable(
     count: integer('count').notNull(),
   },
   (t) => [
-    // Column order serves the main dashboard query: one site, one metric, a time range.
-    primaryKey({ columns: [t.siteId, t.metric, t.hour, t.path, t.device, t.release, t.bucket] }),
+    // Column order serves the main dashboard query: one site, one metric, a date range.
+    primaryKey({ columns: [t.siteId, t.metric, t.day, t.path, t.device, t.release, t.bucket] }),
     index('vital_hist_release_idx').on(t.siteId, t.release, t.metric),
     check('vital_hist_count_pos', sql`${t.count} > 0`),
   ],
