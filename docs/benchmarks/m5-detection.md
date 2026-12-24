@@ -43,8 +43,9 @@ Ran in 123.3 s on Node 26.15.1.
 
 ## Reading it
 
-- deployvitals keeps false alarms at 0.0-1.2% in every row (the 1% target, within Monte Carlo error of about +-0.6%).
-- The naive "p75 moved >= 10%" rule raises a false alarm in 99-100% of release comparisons at 100 views per page
-  and 43-88% at 500: it can't be used on per-page RUM data.
+- deployvitals keeps false alarms at 0.0-0.9% in the A/A rows and 0.0-1.2% in every row (the 1% target, within
+  Monte Carlo error of about +-0.6%).
+- The naive "p75 moved >= 10%" rule raises a false alarm in 99-100% of identical-release comparisons at 100 views per
+  page and 45-88% at 500: it can't be used on per-page RUM data.
 - The price is power at low traffic: with 100 views per page and release, a 30% LCP slowdown is caught 40% of
   the time; with 500 views, a 20% LCP slowdown is caught 91% of the time; with 2000 views, 99-100%.

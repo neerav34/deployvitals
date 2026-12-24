@@ -2,55 +2,71 @@
 
 Use this file to resume work in a new session. Newest entries at the top of each section.
 
-## Current status
+## Current status (2026-12-24)
 
-**M1 done (2026-12-24), waiting for the author's feedback.** CI green (typecheck, 8 SDK + 28 collector tests,
-Playwright e2e, gitleaks). Next: M2, log-bucket histograms and percentile accuracy.
+**M1–M5 done; M6 done except the steps that need the author's accounts.** Everything runs locally and in CI:
+typecheck, 8 SDK + 78 collector tests (real Postgres), 2 Playwright end-to-end tests, gitleaks over full history.
+
+Next (each needs the author's go-ahead, see "Needs the author's account"): deploy to Vercel + Neon, set
+`CRON_SECRET`, run migrations + seed against Neon, publish the SDK to npm, instrument `neerav-portfolio`, measure Neon
+CU-hours and real latency, make the repo public.
 
 Local environment: Postgres 17 via Homebrew (`brew services start postgresql@17`), databases `deployvitals`,
-`deployvitals_test`, `deployvitals_e2e` (the e2e setup creates the last one itself). `apps/web/.env.local` is copied
-from `.env.example`.
+`deployvitals_test`, `deployvitals_e2e` (the e2e setup creates the last one), `deployvitals_bench` (benchmark creates
+and wipes it). `apps/web/.env.local` is copied from `.env.example`. The local dev DB timezone is Asia/Kolkata, which
+is why tests pin a non-UTC timezone: all day/hour bucketing is explicitly UTC.
 
 ## Milestones
 
 | # | Slice | Status |
 |---|---|---|
 | M1 | Workspace, SDK, ingest → raw events, Playwright end-to-end test | **done** |
-| M2 | Log-bucket histograms, percentile accuracy | not started |
-| M3 | GitHub login, sites, keys, origin allowlist, rate limit | not started |
-| M4 | Dashboard with loading, empty and error states, public mode | not started |
-| M5 | Release comparison (Mann–Whitney), attribution | not started |
-| M6 | Deploy, CI, retention cron, npm publish, load test, results | not started |
+| M2 | Log-bucket histograms, percentile accuracy and storage benchmark | **done** |
+| M3 | Auth (email + password, optional GitHub), sites, keys, origin allowlist, rate limit, path cap, read APIs | **done** |
+| M4 | Dashboard (overview, compare, settings) with loading/empty/error states, public mode, e2e journey | **done** |
+| M5 | Release comparison (Mann–Whitney), attribution, detection benchmark, real-browser experiment | **done** |
+| M6 | Retention cron, load test, docs, CI | **done locally** · deploy, npm publish, portfolio instrumentation **waiting** |
 
 ## Decisions
 
-- **2026-12-24 M1: tests use real Postgres, not PGlite.** One driver (postgres.js) and one engine for dev, tests,
-  CI (service container) and prod.
-- **2026-12-24 M1: SDK flushes only on `visibilitychange`, batches in a microtask, `reportAllChanges: true`.** Found by
-  tracing real Chromium: `pagehide` fires first during unload (split beacons 3→1), and INP from a click just before
-  leaving was lost. See DESIGN.md §5.1.
-- **2026-12-24 M1: TypeScript pinned to 6.0.x.** TS 7 is the native compiler and tools (tsup dts, Next) may not support its API yet.
-- **2026-12-24 M1: bot filter shipped early** (it was planned for M3); rate limit and path cap are still M3.
+- **M6: retention deletes histogram days > 90 days** (longest range) as well as raw events > 7 days, in batches
+  with a 20 s budget so a run fits a serverless function; leftovers go on the next daily run.
+- **M6: `.gitleaksignore` lists two test-only Better Auth secrets** (fingerprints). They're literals in tests, not real
+  secrets; a full-history scan is clean otherwise.
+- **M5: `erasableSyntaxOnly` turned on** after `npm run db:seed` broke: `ApiError` used a TS parameter property,
+  which Node's native type stripping can't run. Typecheck now catches it.
+- **M5: forms use `onSubmit`, not React form actions.** The e2e test caught that React resets inputs after an
+  action, wiping the form on a validation error (and reverting Settings to old values).
+- **M5: `/demo` accepts `?site=&release=&block=`** (validated) so tests and the experiment can target any site and
+  simulate a slower build.
+- **M4: server components query the DB directly** through the same functions the JSON APIs use (`src/stats/queries.ts`);
+  the client only calls APIs for writes and the "waiting for data" poll.
+- **M3: email + password always on, GitHub optional.** Anyone can try the app without creating an OAuth app.
+- **M3: abuse limits in Postgres** (fixed 1-minute windows, path cap 1000 → `(other)`), not Redis: one service.
+- **M3: path cap race fixed** by read-first + capped insert + re-check in a new statement (a single CTE stored 2/50
+  concurrent first beacons as `(other)`).
+- **M3: 404 for other users' and malformed site ids**, CSRF guard (Origin = app origin) on cookie writes.
+- **M2: daily UTC histogram cells, not hourly** (benchmark: hourly ≈ raw size). Data-preserving migration 0002.
+- **M2: percentiles computed in TypeScript** from SQL bucket sums: one implementation for dashboard, compare, benchmark.
+- **M1: tests use real Postgres, not PGlite.** One driver and one engine for dev, tests, CI and prod.
+- **M1: SDK flushes only on `visibilitychange`, batches in a microtask, `reportAllChanges: true`** (found by tracing
+  real Chromium; see DESIGN.md §5.1).
+- **M1: TypeScript pinned to 6.0.x.** TS 7 is the native compiler and tools may not support its API yet.
+- **Idea chosen: self-hosted Core Web Vitals monitoring with per-release regression detection.** Picked over on-call
+  alerting, an idempotency middleware, a lockfile-risk reviewer, a migration lock tester and a timetable tool.
+- **Repo:** `neerav34/deployvitals`, private until it's ready to show. Commits use the author's identity only (no AI
+  co-author lines), one commit per step.
 
-- **2026-12-24 Idea chosen: self-hosted Core Web Vitals monitoring with per-release regression detection.**
-  Picked over on-call alerting (free hosts sleep, and the durable-timer work overlaps the author's taskq
-  project), an idempotency middleware (a library with no app; a similar package exists), a lockfile-risk
-  reviewer (Socket and the package managers' built-in cooldowns cover it), a migration lock tester and a
-  timetable tool.
-- **2026-12-24 Repo:** `neerav34/deployvitals`, private until it's ready to show. Commits use the
-  author's identity only (no AI co-author lines), one commit per step.
-- **2026-12-24 Stack:** TypeScript, npm workspaces, Next.js on Vercel Hobby, Neon Postgres, Drizzle,
-  Better Auth (GitHub), Vitest + PGlite, Playwright. Reasons in DESIGN.md §4.
-- **2026-12-24 Storage:** log-bucket histograms (α = 1%) with atomic upserts, plus raw events kept 7 days.
-- **2026-12-24 Regression test:** Mann–Whitney U on binned data, n ≥ 100 per side, Bonferroni, ≥ 10%
-  p75 change.
+## Needs the author's account (ask before each)
 
-## Open questions / needs the author's account
-
-- GitHub OAuth app (M3), Vercel + Neon projects (M6), npm publish (M6), instrumenting `neerav-portfolio` (M6).
+- Vercel project (root `apps/web`, env vars from `.env.example`, `CRON_SECRET`) and Neon project (free tier).
+- npm publish of `deployvitals` (check the name is still free).
+- GitHub OAuth app (optional).
+- Adding the script to `neerav-portfolio` for real traffic; making the repo public.
 
 ## Not yet verified
 
+- Anything on Vercel/Neon: cold starts, network latency per DB round trip, real CU-hours used, the cron firing.
+- SDK in Safari and Firefox (e2e runs Chromium only).
+- The `fetch keepalive` fallback (only used when `sendBeacon` is missing or refuses the payload).
 - Whether Cloudflare Web Analytics compares releases (affects how the README positions the project).
-- SDK behaviour in Safari and Firefox (e2e runs Chromium only; Safari has no INP support in web-vitals' sense).
-- The `fetch keepalive` fallback path (only reached when `sendBeacon` is missing or refuses the payload).

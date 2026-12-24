@@ -1,6 +1,20 @@
 # deployvitals: design
 
-Status: **approved 2026-12-24.** M1 built; see [PROGRESS.md](../PROGRESS.md). Changes made while building are noted inline as *Changed in M1*.
+Status: **approved 2026-12-24; M1–M5 built, M6 partly** (see [PROGRESS.md](../PROGRESS.md)). Changes made while
+building are noted inline (*Changed in M1*) or listed here:
+
+- **M2: histogram cells are per UTC day, not per hour.** The storage benchmark showed hourly cells were as large as
+  raw rows (0.9–1.0x at 10k–100k page views) because most hour × page × release cells hold one value. Daily cells
+  are 2.5x smaller at 100k and 12.7x at 1M page views ([benchmark](benchmarks/m2-histograms.md)). The 24-hour view
+  reads raw events instead, which are kept 7 days anyway.
+- **M2: percentiles are computed in TypeScript** from the bucket counts SQL returns (`percentileFromBuckets`), not
+  with a SQL window function: one tested implementation shared by the dashboard, the comparison and the benchmark.
+- **M3: email + password sign-in is always on; GitHub OAuth is optional** (enabled when `GITHUB_CLIENT_ID/SECRET`
+  are set). Anyone can try the app without creating an OAuth app; Better Auth hashes passwords (scrypt).
+- **M3: a `releases` table** records each release's first-seen time so Compare can default to "latest vs previous".
+- **M3: CSRF guard** on cookie-authenticated writes (Origin must equal the app's origin) and a 20-sites-per-account cap.
+- **M6: retention also deletes histogram days older than 90 days** (the longest dashboard range).
+
 
 ## 1. Goal
 
@@ -131,9 +145,9 @@ go in **one** beacon, sent on `visibilitychange → hidden` (the reliable unload
 - 1 ms – 120 s spans about 590 buckets, but a page's values usually fall in a few dozen.
 - Writes are `INSERT ... ON CONFLICT (pk) DO UPDATE SET count = vital_hist.count + EXCLUDED.count`. That
   is atomic per row, so there's no read-modify-write and no lost updates under concurrency, and histograms
-  merge across hours, pages or releases by simply summing counts.
-- p75 = walk buckets in order, accumulating counts, until reaching 75% of the total. Done in SQL with
-  a window `SUM() OVER (ORDER BY bucket)`.
+  merge across days, pages or releases by simply summing counts.
+- p75 = walk buckets in order, accumulating counts, until reaching 75% of the total (nearest rank), in
+  TypeScript over the `(bucket, sum(count))` rows SQL returns.
 - **Measured in M2:** percentile error against exact percentiles from raw events, and bytes per event
   for raw rows versus histogram rows.
 
@@ -205,13 +219,13 @@ CREATE INDEX vital_events_release_idx  ON vital_events(site_id, release, metric,
 CREATE TABLE vital_hist (                            -- long-term, mergeable
   site_id  uuid NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
   metric   vital_metric NOT NULL,
-  hour     timestamptz NOT NULL,                     -- date_trunc('hour', received_at)
+  day      date NOT NULL,                            -- UTC day of received_at (changed from hourly in M2)
   path     text NOT NULL,
   device   device_class NOT NULL,
   release  text NOT NULL DEFAULT '',
   bucket   smallint NOT NULL,
   count    integer NOT NULL CHECK (count > 0),
-  PRIMARY KEY (site_id, metric, hour, path, device, release, bucket)
+  PRIMARY KEY (site_id, metric, day, path, device, release, bucket)
 );
 CREATE INDEX vital_hist_release_idx ON vital_hist(site_id, release, metric);
 
@@ -226,7 +240,7 @@ CREATE TABLE rate_limits (                           -- fixed 1-minute windows
 **Relationships:** user 1—N sites; site 1—N site_paths, vital_events, vital_hist, rate_limits. Deleting
 a site cascades to all its data, so deleting an account deletes everything.
 
-**Index reasoning:** the `vital_hist` primary key starts with `(site_id, metric, hour)`, which serves the
+**Index reasoning:** the `vital_hist` primary key starts with `(site_id, metric, day)`, which serves the
 main dashboard query ("this site, this metric, this time range") as a range scan. The extra
 `(site_id, release, metric)` index serves Compare. `vital_events(site_id, received_at)` serves retention
 deletes and attribution queries.
@@ -268,9 +282,10 @@ range (CLS 0–100, others 0–120,000 ms); `p` ≤ 512 characters and starts wi
 
 | Path | Query | Response |
 |---|---|---|
-| `/api/sites/:id/summary` | `metric, from, to, device?` | `[{ path, p75, n, rating }]` |
-| `/api/sites/:id/timeseries` | `metric, from, to, path?, device?, interval=hour\|day` | `[{ t, p75, n }]` |
-| `/api/sites/:id/releases` | `from?, to?` | `[{ release, firstSeen, lastSeen, n }]` |
+| `/api/sites/:id/overview` | `range=24h\|7d\|30d\|90d, device?` | `{ LCP: { p75, n, rating }, ... }` |
+| `/api/sites/:id/summary` | `metric, range, device?` | `[{ path, p75, n, rating }]` |
+| `/api/sites/:id/timeseries` | `metric, range, path?, device?` (hourly for 24h, daily otherwise) | `[{ t, p75, n }]` |
+| `/api/sites/:id/releases` | n/a | `[{ release, firstSeenAt, pageViews }]` |
 | `/api/sites/:id/compare` | `metric, base, head, device?` | `{ pages: [{ path, base: {p75,n}, head: {p75,n}, deltaPct, pValue, verdict }] }` |
 | `/api/sites/:id/attribution` | `metric, path, release?` | `[{ target, n, share, p75 }]` |
 | `/api/sites/:id/status` | n/a | `{ lastEventAt }` (for "waiting for first data") |
@@ -281,7 +296,8 @@ so a site's existence isn't leaked.
 ### Internal
 
 `GET /api/cron/retention`: requires `Authorization: Bearer $CRON_SECRET` (Vercel cron sends this).
-Deletes raw events older than 7 days and rate-limit windows older than 1 hour, in batches.
+Deletes raw events older than 7 days (in batches, with a 20 s time budget), histogram days older than 90 days, and
+rate-limit windows older than 1 hour.
 
 ## 8. Failure cases and handling
 
@@ -303,8 +319,8 @@ Deletes raw events older than 7 days and rate-limit windows older than 1 hour, i
 
 ## 9. Security plan
 
-- **Auth:** Better Auth with GitHub OAuth; sessions stored in the database in httpOnly, Secure, SameSite=Lax
-  cookies; no passwords stored.
+- **Auth:** Better Auth with email + password (min 10 characters, scrypt-hashed by Better Auth) and optional GitHub
+  OAuth; sessions stored in the database in httpOnly, Secure, SameSite=Lax cookies.
 - **Authorization:** every `/api/sites/:id/*` handler loads the site with `WHERE id = $1 AND owner_id =
   $session.user` (or `is_public` for reads), in one shared helper, so no route can forget it. Tests
   cover cross-user access for every route.
