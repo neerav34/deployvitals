@@ -24,7 +24,7 @@ real account: sign up, then `UPDATE sites SET owner_id = '<user id>' WHERE id = 
 **npm:** `deployvitals@0.1.0` published 2026-12-25 by `neerav34` (2FA on; new packages are held for a few minutes
 of processing behind a `0.0.0-stage` placeholder). Verified with a clean `npm install` + import.
 
-Next: give Vercel's GitHub app access to the repo (auto-deploys on push), measure Neon CU-hours after a week, make the repo public.
+Next: give Vercel's GitHub app access to the repo (auto-deploys on push), measure Neon CU-hours after a week. Repo made public 2026-12-25.
 
 Local environment: Postgres 17 via Homebrew (`brew services start postgresql@17`), databases `deployvitals`,
 `deployvitals_test`, `deployvitals_e2e` (the e2e setup creates the last one), `deployvitals_bench` (benchmark creates
@@ -69,14 +69,13 @@ is why tests pin a non-UTC timezone: all day/hour bucketing is explicitly UTC.
 - **M1: TypeScript pinned to 6.0.x.** TS 7 is the native compiler and tools may not support its API yet.
 - **Idea chosen: self-hosted Core Web Vitals monitoring with per-release regression detection.** Picked over on-call
   alerting, an idempotency middleware, a lockfile-risk reviewer, a migration lock tester and a timetable tool.
-- **Repo:** `neerav34/deployvitals`, private until it's ready to show. Commits use the author's identity only (no AI
+- **Repo:** `neerav34/deployvitals`, public since 2026-12-25 (was private during the build). Commits use the author's identity only (no AI
   co-author lines), one commit per step.
 
 ## Needs the author's account (ask before each)
 
 - Vercel GitHub app access to `neerav34/deployvitals` (GitHub → Settings → Applications → Vercel → Repository access).
 - GitHub OAuth app (optional).
-- Adding the script to `neerav-portfolio` for real traffic; making the repo public.
 
 ## Not yet verified
 
